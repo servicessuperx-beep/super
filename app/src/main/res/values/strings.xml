@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Super Service</string>
+    <string name="company_tagline">Debt &amp; Facility Management</string>
+    <string name="company_address">2/H/26, Bipra Das Street, Kolkata-700009</string>
+    <string name="company_gstin">19GOAPS4314R1Z7</string>
+    <string name="company_mobile">6290242480</string>
+    <string name="company_email">superservice.kolkata@gmail.com</string>
+</resources>

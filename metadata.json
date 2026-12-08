@@ -1,0 +1,6 @@
+{
+  "name": "Super Service",
+  "description": "Debt and facility management platform for Super Service Kolkata with staff attendance, booking, client portal, billing, and analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

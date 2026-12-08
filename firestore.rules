@@ -1,0 +1,1284 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Admin strictly restricted to superservice.kolkata@gmail.com with verified email
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'superservice.kolkata@gmail.com';
+    }
+
+    // Approved staff lookup (single fixed-path document read)
+    function isApprovedStaff() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/staff_members/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/staff_members/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidService(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.category in ['debt_management', 'facility_management'] &&
+             (!('subCategoryId' in data) || (data.subCategoryId is string && data.subCategoryId.size() <= 128)) &&
+             (!('subCategoryName' in data) || (data.subCategoryName is string && data.subCategoryName.size() <= 80)) &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 600 &&
+             data.estimatedDuration is string && data.estimatedDuration.size() >= 2 && data.estimatedDuration.size() <= 60 &&
+             data.priceInr is number && data.priceInr >= 0 &&
+             data.pricingUnit is string && data.pricingUnit.size() >= 2 && data.pricingUnit.size() <= 60 &&
+             data.isAvailable is bool &&
+             data.availableSlots is list && data.availableSlots.size() <= 12 &&
+             (data.availableSlots.size() == 0 || data.availableSlots[0] is string) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceSubCategory(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.parentCategory in ['debt_management', 'facility_management'] &&
+             data.description is string && data.description.size() <= 250 &&
+             data.isActive is bool &&
+             data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 1000 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMember(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 80 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 60 &&
+             data.status in ['pending', 'approved', 'suspended'] &&
+             data.permissions is list && data.permissions.size() <= 10 &&
+             (data.permissions.size() == 0 || data.permissions[0] is string) &&
+             (!('approvedByUid' in data) || data.approvedByUid == null || (data.approvedByUid is string && data.approvedByUid.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminMfa(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             data.adminEmail == 'superservice.kolkata@gmail.com' &&
+             data.totpSecretBase32 is string && data.totpSecretBase32.size() >= 16 && data.totpSecretBase32.size() <= 64 &&
+             data.pinHashSha256 is string && data.pinHashSha256.size() == 64 &&
+             data.biometricEnabled is bool &&
+             data.mfaEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBooking(data) {
+      return data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+             data.clientEmail is string && data.clientEmail.size() <= 120 &&
+             data.clientPhone is string && data.clientPhone.size() >= 7 && data.clientPhone.size() <= 20 &&
+             data.serviceId is string && data.serviceId.size() >= 1 && data.serviceId.size() <= 128 &&
+             data.serviceTitle is string && data.serviceTitle.size() >= 2 && data.serviceTitle.size() <= 120 &&
+             data.category in ['debt_management', 'facility_management'] &&
+             data.scheduledDate is string && data.scheduledDate.size() == 10 &&
+             data.scheduledSlot is string && data.scheduledSlot.size() >= 3 && data.scheduledSlot.size() <= 30 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.estimatedAmount is number && data.estimatedAmount >= 0 &&
+             data.status in ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'] &&
+             (!('assignedStaffUid' in data) || data.assignedStaffUid == null || (data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128)) &&
+             (!('assignedStaffName' in data) || data.assignedStaffName == null || (data.assignedStaffName is string && data.assignedStaffName.size() <= 80)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceRequest(data) {
+      return data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
+             data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 80 &&
+             data.requesterPhone is string && data.requesterPhone.size() >= 7 && data.requesterPhone.size() <= 20 &&
+             data.requesterEmail is string && data.requesterEmail.size() <= 120 &&
+             data.requesterRole in ['guest', 'client'] &&
+             data.requestType in ['debt_recovery', 'facility_maintenance', 'emergency_repair', 'consultation'] &&
+             data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 800 &&
+             data.location is string && data.location.size() >= 3 && data.location.size() <= 300 &&
+             data.priority in ['normal', 'high', 'urgent'] &&
+             data.status in ['new', 'acknowledged', 'assigned', 'resolved'] &&
+             (!('assignedStaffUid' in data) || data.assignedStaffUid == null || (data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128)) &&
+             (!('assignedStaffName' in data) || data.assignedStaffName == null || (data.assignedStaffName is string && data.assignedStaffName.size() <= 80)) &&
+             (!('staffRemarks' in data) || data.staffRemarks == null || (data.staffRemarks is string && data.staffRemarks.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAttendanceLog(data) {
+      return data.staffUid is string && data.staffUid.size() >= 1 && data.staffUid.size() <= 128 &&
+             data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 80 &&
+             data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 80 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.checkInTimeMs is int && data.checkInTimeMs > 0 &&
+             (!('checkOutTimeMs' in data) || data.checkOutTimeMs == null || (data.checkOutTimeMs is int && data.checkOutTimeMs >= data.checkInTimeMs)) &&
+             data.checkInLat is number && data.checkInLat >= -90 && data.checkInLat <= 90 &&
+             data.checkInLng is number && data.checkInLng >= -180 && data.checkInLng <= 180 &&
+             data.checkInAddress is string && data.checkInAddress.size() >= 2 && data.checkInAddress.size() <= 250 &&
+             (!('checkOutLat' in data) || data.checkOutLat == null || (data.checkOutLat is number && data.checkOutLat >= -90 && data.checkOutLat <= 90)) &&
+             (!('checkOutLng' in data) || data.checkOutLng == null || (data.checkOutLng is number && data.checkOutLng >= -180 && data.checkOutLng <= 180)) &&
+             (!('checkOutAddress' in data) || data.checkOutAddress == null || (data.checkOutAddress is string && data.checkOutAddress.size() <= 250)) &&
+             data.status in ['checked_in', 'checked_out'] &&
+             data.workSummary is string && data.workSummary.size() <= 500 &&
+             (!('adminRemarks' in data) || (data.adminRemarks is string && data.adminRemarks.size() <= 500)) &&
+             (!('remarkCategory' in data) || data.remarkCategory in ['', 'false_attendance', 'location_mismatch', 'late_entry', 'general_note']) &&
+             (!('remarkUpdatedByName' in data) || (data.remarkUpdatedByName is string && data.remarkUpdatedByName.size() <= 80)) &&
+             (!('remarkUpdatedAtMs' in data) || (data.remarkUpdatedAtMs is int && data.remarkUpdatedAtMs >= 0)) &&
+             (!('hoursAdjustedByAdmin' in data) || data.hoursAdjustedByAdmin is bool) &&
+             (!('hoursAdjustedNote' in data) || (data.hoursAdjustedNote is string && data.hoursAdjustedNote.size() <= 300)) &&
+             (!('hoursAdjustedByName' in data) || (data.hoursAdjustedByName is string && data.hoursAdjustedByName.size() <= 80)) &&
+             (!('hoursAdjustedAtMs' in data) || (data.hoursAdjustedAtMs is int && data.hoursAdjustedAtMs >= 0)) &&
+             (!('checkInTimeSource' in data) || data.checkInTimeSource in ['', 'internet_verified', 'admin_adjusted']) &&
+             (!('checkOutTimeSource' in data) || data.checkOutTimeSource in ['', 'internet_verified', 'admin_adjusted']) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDebtCase(data) {
+      return data.caseNumber is string && data.caseNumber.size() >= 3 && data.caseNumber.size() <= 40 &&
+             data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+             data.debtorName is string && data.debtorName.size() >= 2 && data.debtorName.size() <= 80 &&
+             data.debtorPhone is string && data.debtorPhone.size() >= 7 && data.debtorPhone.size() <= 20 &&
+             data.debtorAddress is string && data.debtorAddress.size() >= 3 && data.debtorAddress.size() <= 250 &&
+             data.principalAmount is number && data.principalAmount > 0 &&
+             data.recoveredAmount is number && data.recoveredAmount >= 0 &&
+             data.stage in ['assigned', 'field_visit', 'negotiation', 'legal_notice', 'settled', 'closed'] &&
+             data.dueDate is string && data.dueDate.size() == 10 &&
+             data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128 &&
+             data.assignedStaffName is string && data.assignedStaffName.size() <= 80 &&
+             data.lastFollowUpNote is string && data.lastFollowUpNote.size() <= 500 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTask(data) {
+      return data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 600 &&
+             data.category in ['debt_recovery', 'facility', 'billing', 'admin'] &&
+             data.priority in ['low', 'medium', 'high', 'urgent'] &&
+             data.dueDate is string && data.dueDate.size() == 10 &&
+             data.dueTime is string && data.dueTime.size() >= 3 && data.dueTime.size() <= 20 &&
+             data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128 &&
+             data.assignedStaffName is string && data.assignedStaffName.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.relatedBookingId is string && data.relatedBookingId.size() <= 128 &&
+             data.status in ['todo', 'in_progress', 'completed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInvoice(data) {
+      return data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40 &&
+             data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+             data.clientEmail is string && data.clientEmail.size() <= 120 &&
+             data.clientGstin is string && data.clientGstin.size() <= 20 &&
+             data.companyGstin is string && data.companyGstin.size() == 15 &&
+             data.serviceTitle is string && data.serviceTitle.size() >= 2 && data.serviceTitle.size() <= 120 &&
+             data.subtotal is number && data.subtotal > 0 &&
+             data.gstRate is number && data.gstRate >= 0 &&
+             data.gstAmount is number && data.gstAmount >= 0 &&
+             data.totalAmount is number && data.totalAmount > 0 &&
+             data.dueDate is string && data.dueDate.size() == 10 &&
+             data.status in ['unpaid', 'partial', 'paid', 'overdue'] &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.paymentMethod is string && data.paymentMethod.size() <= 40 &&
+             data.transactionRef is string && data.transactionRef.size() <= 80 &&
+             (!('paidAtMs' in data) || data.paidAtMs == null || (data.paidAtMs is int && data.paidAtMs >= 0)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidClientMessage(data) {
+      return data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80 &&
+             data.senderRole in ['client', 'staff', 'admin'] &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 1000 &&
+             data.projectRef is string && data.projectRef.size() <= 80 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 400 &&
+             data.type in ['booking_update', 'invoice', 'message', 'request_update', 'debt_update', 'staff_approval', 'task_alert', 'internal_message', 'attendance_alert', 'broadcast', 'catalog_suggestion', 'contract_expiry'] &&
+             data.isRead is bool &&
+             data.relatedId is string && data.relatedId.size() <= 128 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidClientFeedback(data) {
+      return data.clientUid is string && data.clientUid.size() >= 1 && data.clientUid.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 80 &&
+             data.serviceTitle is string && data.serviceTitle.size() >= 2 && data.serviceTitle.size() <= 120 &&
+             data.department is string && data.department.size() >= 2 && data.department.size() <= 60 &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidClientProfile(data) {
+      return data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.contactPerson is string && data.contactPerson.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20 &&
+             data.gstin is string && data.gstin.size() <= 20 &&
+             data.address is string && data.address.size() >= 3 && data.address.size() <= 300 &&
+             data.serviceScope in ['debt_management', 'facility_management', 'both'] &&
+             data.status in ['active', 'onboarding', 'inactive'] &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDepartment(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 60 &&
+             data.code is string && data.code.size() >= 2 && data.code.size() <= 16 &&
+             data.headName is string && data.headName.size() <= 80 &&
+             data.description is string && data.description.size() <= 250 &&
+             data.isActive is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkContact(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.phone is string && data.phone.size() <= 20 &&
+             data.role in ['admin', 'staff', 'client'] &&
+             data.roleTitle is string && data.roleTitle.size() <= 80 &&
+             data.department is string && data.department.size() <= 60 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidInternalMessage(data) {
+      return data.conversationId is string && data.conversationId.size() >= 3 && data.conversationId.size() <= 260 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[1] is string &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80 &&
+             data.senderRole in ['admin', 'staff', 'client'] &&
+             data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128 &&
+             data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 80 &&
+             data.recipientRole in ['admin', 'staff', 'client'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.messageType in ['text', 'call_log'] &&
+             data.isRead is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidRecycleBinItem(data) {
+      return data.entityType is string && data.entityType.size() >= 2 && data.entityType.size() <= 40 &&
+             data.originalCollection is string && data.originalCollection.size() >= 2 && data.originalCollection.size() <= 40 &&
+             data.originalDocId is string && data.originalDocId.size() >= 1 && data.originalDocId.size() <= 128 &&
+             data.displayTitle is string && data.displayTitle.size() >= 1 && data.displayTitle.size() <= 160 &&
+             data.displaySubtitle is string && data.displaySubtitle.size() <= 250 &&
+             data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 20000 &&
+             data.deletedByUid is string && data.deletedByUid.size() >= 1 && data.deletedByUid.size() <= 128 &&
+             data.deletedByEmail is string && data.deletedByEmail.size() <= 120 &&
+             data.deletedAtMs is int && data.deletedAtMs > 0 &&
+             data.expiresAtMs is int && data.expiresAtMs >= data.deletedAtMs &&
+             data.expiresAtMs <= data.deletedAtMs + 5184000000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidCompanyProfile(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.tagline is string && data.tagline.size() <= 160 &&
+             data.registeredOffice is string && data.registeredOffice.size() >= 3 && data.registeredOffice.size() <= 300 &&
+             data.gstin is string && data.gstin.size() >= 5 && data.gstin.size() <= 25 &&
+             data.mobile is string && data.mobile.size() >= 7 && data.mobile.size() <= 25 &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+             data.bankName is string && data.bankName.size() >= 2 && data.bankName.size() <= 80 &&
+             data.accountNumber is string && data.accountNumber.size() >= 5 && data.accountNumber.size() <= 40 &&
+             data.ifscCode is string && data.ifscCode.size() >= 5 && data.ifscCode.size() <= 20 &&
+             data.accountHolderName is string && data.accountHolderName.size() >= 2 && data.accountHolderName.size() <= 120 &&
+             data.upiId is string && data.upiId.size() <= 120 &&
+             data.paymentModesNote is string && data.paymentModesNote.size() <= 200 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppReleaseConfig(data) {
+      return data.latestVersionCode is int && data.latestVersionCode >= 1 &&
+             data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 40 &&
+             data.featureTitle is string && data.featureTitle.size() >= 2 && data.featureTitle.size() <= 140 &&
+             data.releaseNotes is string && data.releaseNotes.size() >= 2 && data.releaseNotes.size() <= 1500 &&
+             data.updateUrl is string && data.updateUrl.size() <= 500 &&
+             (!('appShareUrl' in data) || (data.appShareUrl is string && data.appShareUrl.size() <= 500)) &&
+             data.isMandatory is bool &&
+             data.publishedByUid is string && data.publishedByUid.size() >= 1 && data.publishedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskFollowUp(data) {
+      return data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128 &&
+             data.taskTitle is string && data.taskTitle.size() >= 2 && data.taskTitle.size() <= 140 &&
+             data.followUpDate is string && data.followUpDate.size() == 10 &&
+             data.nextFollowUpDate is string && data.nextFollowUpDate.size() <= 10 &&
+             data.status in ['pending', 'in_progress', 'escalated', 'closed'] &&
+             data.remarks is string && data.remarks.size() >= 2 && data.remarks.size() <= 800 &&
+             data.staffUid is string && data.staffUid.size() <= 128 &&
+             data.staffName is string && data.staffName.size() <= 80 &&
+             data.contactPhone is string && data.contactPhone.size() <= 20 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOfficialDocument(data) {
+      return data.docNumber is string && data.docNumber.size() >= 3 && data.docNumber.size() <= 60 &&
+             data.docType in ['letter', 'notice', 'quotation'] &&
+             data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 120 &&
+             data.recipientEmail is string && data.recipientEmail.size() <= 120 &&
+             data.recipientPhone is string && data.recipientPhone.size() <= 25 &&
+             data.recipientAddress is string && data.recipientAddress.size() <= 300 &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+             data.bodyContent is string && data.bodyContent.size() >= 5 && data.bodyContent.size() <= 5000 &&
+             data.amountInr is number && data.amountInr >= 0 &&
+             data.includeBankDetails is bool &&
+             data.includeSeal is bool &&
+             data.referenceImageMode in ['one', 'two', 'both', 'none'] &&
+             (!('stampSizePercent' in data) || (data.stampSizePercent is int && data.stampSizePercent >= 50 && data.stampSizePercent <= 160)) &&
+             data.issueDate is string && data.issueDate.size() == 10 &&
+             data.validUntil is string && data.validUntil.size() <= 10 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpenditure(data) {
+      return (!('expenseHead' in data) || (data.expenseHead is string && data.expenseHead.size() <= 120)) &&
+             (!('createdByRole' in data) || data.createdByRole in ['admin', 'staff']) &&
+             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 80)) &&
+             data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 160 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.expenseDate is string && data.expenseDate.size() == 10 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.amountInr is number && data.amountInr > 0 &&
+             data.paymentMode is string && data.paymentMode.size() >= 2 && data.paymentMode.size() <= 30 &&
+             data.notes is string && data.notes.size() <= 400 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceSuggestion(data) {
+      return data.requesterUid is string && data.requesterUid.size() >= 1 && data.requesterUid.size() <= 128 &&
+             data.requesterName is string && data.requesterName.size() >= 2 && data.requesterName.size() <= 80 &&
+             data.requesterEmail is string && data.requesterEmail.size() <= 120 &&
+             data.requesterPhone is string && data.requesterPhone.size() <= 20 &&
+             data.requesterRole in ['guest', 'client'] &&
+             data.suggestedTitle is string && data.suggestedTitle.size() >= 3 && data.suggestedTitle.size() <= 100 &&
+             data.category in ['debt_management', 'facility_management'] &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 600 &&
+             data.expectedBudgetInr is number && data.expectedBudgetInr >= 0 &&
+             data.preferredUnit is string && data.preferredUnit.size() >= 2 && data.preferredUnit.size() <= 60 &&
+             data.status in ['pending', 'approved', 'declined'] &&
+             data.adminNotes is string && data.adminNotes.size() <= 400 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBroadcastNotification(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 2 && data.body.size() <= 400 &&
+             data.targetAudience in ['staff', 'client', 'guest', 'all'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 2 && data.createdByName.size() <= 80 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidBroadcastReceipt(data) {
+      return data.isRead is bool &&
+             data.isRemoved is bool &&
+             (!data.isRemoved || data.isRead == true) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminCalendarNote(data) {
+      return data.dateKey is string && data.dateKey.size() == 10 &&
+             data.noteType in ['meeting', 'daily_note'] &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.content is string && data.content.size() >= 2 && data.content.size() <= 3000 &&
+             data.meetingTime is string && data.meetingTime.size() <= 30 &&
+             data.participants is string && data.participants.size() <= 300 &&
+             data.location is string && data.location.size() <= 200 &&
+             data.priority in ['low', 'normal', 'high', 'urgent'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffSalaryProfile(data) {
+      return data.staffUid is string && data.staffUid.size() >= 1 && data.staffUid.size() <= 128 &&
+             data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 80 &&
+             data.roleTitle is string && data.roleTitle.size() <= 80 &&
+             data.department is string && data.department.size() <= 60 &&
+             data.uanNumber is string && data.uanNumber.size() <= 30 &&
+             data.ipNumber is string && data.ipNumber.size() <= 30 &&
+             data.basicSalary is number && data.basicSalary >= 0 && data.basicSalary <= 10000000 &&
+             data.allowanceAmount is number && data.allowanceAmount >= 0 && data.allowanceAmount <= 10000000 &&
+             data.monthlySalary is number && data.monthlySalary >= 0 && data.monthlySalary <= 10000000 &&
+             data.epfPercent is number && data.epfPercent >= 0 && data.epfPercent <= 100 &&
+             data.esiPercent is number && data.esiPercent >= 0 && data.esiPercent <= 100 &&
+             data.pTaxAmount is number && data.pTaxAmount >= 0 && data.pTaxAmount <= 100000 &&
+             data.otherDeduction is number && data.otherDeduction >= 0 && data.otherDeduction <= 10000000 &&
+             data.otherDeductionNote is string && data.otherDeductionNote.size() <= 200 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPaidHoliday(data) {
+      return data.dateKey is string && data.dateKey.size() == 10 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.dateKey.matches('^' + data.monthKey + '-[0-9]{2}$') &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.holidayType in ['sunday', 'national_holiday', 'company_holiday', 'working_sunday'] &&
+             data.paidHours is number && data.paidHours >= 0 && data.paidHours <= 24 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStockItem(data) {
+      return data.dateKey is string && data.dateKey.size() == 10 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.dateKey.matches('^' + data.monthKey + '-[0-9]{2}$') &&
+             data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 140 &&
+             data.quantity is number && data.quantity >= 0 && data.quantity <= 10000000 &&
+             data.initialQuantity is number && data.initialQuantity >= 0 && data.initialQuantity <= 10000000 &&
+             data.usedQuantity is number && data.usedQuantity >= 0 && data.usedQuantity <= 10000000 &&
+             data.price is number && data.price >= 0 && data.price <= 10000000 &&
+             data.remarks is string && data.remarks.size() <= 500 &&
+             data.assignedStaffUid is string && data.assignedStaffUid.size() <= 128 &&
+             data.assignedStaffName is string && data.assignedStaffName.size() <= 80 &&
+             data.lastUsedByUid is string && data.lastUsedByUid.size() <= 128 &&
+             data.lastUsedByName is string && data.lastUsedByName.size() <= 80 &&
+             data.lastUsedAtMs is int && data.lastUsedAtMs >= 0 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() <= 80 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStockUsage(data) {
+      return data.stockItemId is string && data.stockItemId.size() >= 1 && data.stockItemId.size() <= 128 &&
+             data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 140 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             data.monthKey is string && data.monthKey.size() == 7 &&
+             data.dateKey.matches('^' + data.monthKey + '-[0-9]{2}$') &&
+             data.usedQuantity is number && data.usedQuantity > 0 && data.usedQuantity <= 10000000 &&
+             data.remainingAfter is number && data.remainingAfter >= 0 && data.remainingAfter <= 10000000 &&
+             data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 10000000 &&
+             data.totalValue is number && data.totalValue >= 0 && data.totalValue <= 1000000000 &&
+             data.taskId is string && data.taskId.size() <= 128 &&
+             data.taskTitle is string && data.taskTitle.size() <= 140 &&
+             data.remarks is string && data.remarks.size() <= 500 &&
+             data.usedByUid is string && data.usedByUid.size() >= 1 && data.usedByUid.size() <= 128 &&
+             data.usedByName is string && data.usedByName.size() <= 80 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidContract(data) {
+      return data.contractNumber is string && data.contractNumber.size() >= 2 && data.contractNumber.size() <= 50 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+             data.serviceScope in ['debt_management', 'facility_management', 'both', 'general'] &&
+             data.description is string && data.description.size() <= 1200 &&
+             data.status in ['active', 'renewed', 'expired', 'terminated'] &&
+             data.linkedClientUid is string && data.linkedClientUid.size() <= 128 &&
+             data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 120 &&
+             data.buyerContactPerson is string && data.buyerContactPerson.size() <= 80 &&
+             data.buyerPhone is string && data.buyerPhone.size() <= 25 &&
+             data.buyerEmail is string && data.buyerEmail.size() <= 120 &&
+             data.buyerGstin is string && data.buyerGstin.size() <= 25 &&
+             data.buyerAddress is string && data.buyerAddress.size() <= 300 &&
+             data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.endDate is string && data.endDate.size() == 10 && data.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+             data.endDate >= data.startDate &&
+             data.reminderDaysBefore is int && data.reminderDaysBefore >= 1 && data.reminderDaysBefore <= 180 &&
+             data.reminderEnabled is bool &&
+             data.lastReminderSentDateKey is string && data.lastReminderSentDateKey.size() <= 10 &&
+             data.contractValueInr is number && data.contractValueInr >= 0 && data.contractValueInr <= 1000000000 &&
+             data.billingCycle in ['monthly', 'quarterly', 'annual', 'milestone', 'one_time'] &&
+             data.securityDepositInr is number && data.securityDepositInr >= 0 && data.securityDepositInr <= 1000000000 &&
+             data.billingNotes is string && data.billingNotes.size() <= 600 &&
+             data.linkedInvoiceIds is list && data.linkedInvoiceIds.size() <= 100 &&
+             (data.linkedInvoiceIds.size() == 0 || data.linkedInvoiceIds[0] is string) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Service Catalog
+    match /services/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(serviceId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'category', 'description', 'estimatedDuration', 'priceInr', 'pricingUnit', 'isAvailable', 'availableSlots', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'category', 'subCategoryId', 'subCategoryName', 'description', 'estimatedDuration', 'priceInr', 'pricingUnit', 'isAvailable', 'availableSlots', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidService(incoming());
+      allow update: if isSignedIn() && isValidId(serviceId) && isValidService(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['isAvailable', 'availableSlots', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // 1b. Service Sub-Catalogues (Admin-Only Create / Edit / Delete / Restore; Signed-in Read)
+    match /service_subcategories/{subCategoryId} {
+      allow get: if isSignedIn() && isValidId(subCategoryId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(subCategoryId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'parentCategory', 'description', 'isActive', 'displayOrder', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'parentCategory', 'description', 'isActive', 'displayOrder', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidServiceSubCategory(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(subCategoryId) &&
+                       isValidServiceSubCategory(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(subCategoryId);
+    }
+
+    // 2. Staff Members (Self-registration -> Pending -> Admin Approval; Directory restricted to Admin + Self)
+    match /staff_members/{staffId} {
+      allow get: if isSignedIn() && isValidId(staffId) && (isAdmin() || request.auth.uid == staffId);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(staffId) &&
+                       incoming().keys().hasAll(['uid', 'fullName', 'email', 'phone', 'roleTitle', 'department', 'status', 'permissions', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'roleTitle', 'department', 'status', 'permissions', 'approvedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStaffMember(incoming()) && (
+                         isAdmin() ||
+                         (staffId == request.auth.uid &&
+                          incoming().uid == request.auth.uid &&
+                          incoming().status == 'pending' &&
+                          incoming().permissions.size() == 0)
+                       );
+      allow update: if isSignedIn() && isValidId(staffId) && isValidStaffMember(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (request.auth.uid == staffId &&
+                          incoming().status == existing().status &&
+                          incoming().permissions == existing().permissions &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'roleTitle', 'department', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(staffId);
+    }
+
+    // 3. Admin MFA Config (strictly Admin-owned)
+    match /admin_mfa/{adminUid} {
+      allow get: if isAdmin() && isValidId(adminUid) && adminUid == request.auth.uid;
+      allow list: if false;
+      allow create: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       adminUid == request.auth.uid &&
+                       incoming().adminUid == request.auth.uid &&
+                       incoming().keys().hasAll(['adminUid', 'adminEmail', 'totpSecretBase32', 'pinHashSha256', 'biometricEnabled', 'mfaEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['adminUid', 'adminEmail', 'totpSecretBase32', 'pinHashSha256', 'biometricEnabled', 'mfaEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidAdminMfa(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(adminUid) &&
+                       adminUid == request.auth.uid &&
+                       isValidAdminMfa(incoming()) &&
+                       incoming().adminUid == existing().adminUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['totpSecretBase32', 'pinHashSha256', 'biometricEnabled', 'mfaEnabled', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 4. Service Bookings
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(bookingId) &&
+                       incoming().keys().hasAll(['clientUid', 'clientName', 'clientEmail', 'clientPhone', 'serviceId', 'serviceTitle', 'category', 'scheduledDate', 'scheduledSlot', 'address', 'notes', 'estimatedAmount', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['clientUid', 'clientName', 'clientEmail', 'clientPhone', 'serviceId', 'serviceTitle', 'category', 'scheduledDate', 'scheduledSlot', 'address', 'notes', 'estimatedAmount', 'status', 'assignedStaffUid', 'assignedStaffName', 'createdAt', 'updatedAt']) &&
+                       isValidBooking(incoming()) && (
+                         isAdmin() ||
+                         (incoming().clientUid == request.auth.uid &&
+                          incoming().status == 'pending' &&
+                          exists(/databases/$(database)/documents/services/$(incoming().serviceId)))
+                       );
+      allow update: if isSignedIn() && isValidId(bookingId) && isValidBooking(incoming()) &&
+                       incoming().clientUid == existing().clientUid &&
+                       incoming().serviceId == existing().serviceId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          existing().status != 'completed' &&
+                          existing().status != 'cancelled' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedStaffUid', 'assignedStaffName', 'scheduledDate', 'scheduledSlot', 'notes', 'updatedAt'])) ||
+                         (existing().clientUid == request.auth.uid &&
+                          existing().status == 'pending' &&
+                          incoming().status == 'cancelled' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // 5. Guest & Client Service Requests
+    match /service_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (isAdmin() || isApprovedStaff() || resource.data.requesterUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.requesterUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().keys().hasAll(['requesterUid', 'requesterName', 'requesterPhone', 'requesterEmail', 'requesterRole', 'requestType', 'subject', 'description', 'location', 'priority', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['requesterUid', 'requesterName', 'requesterPhone', 'requesterEmail', 'requesterRole', 'requestType', 'subject', 'description', 'location', 'priority', 'status', 'assignedStaffUid', 'assignedStaffName', 'staffRemarks', 'createdAt', 'updatedAt']) &&
+                       isValidServiceRequest(incoming()) && (
+                         isAdmin() ||
+                         (incoming().requesterUid == request.auth.uid && incoming().status == 'new')
+                       );
+      allow update: if isSignedIn() && isValidId(requestId) && isValidServiceRequest(incoming()) &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          existing().status != 'resolved' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedStaffUid', 'assignedStaffName', 'staffRemarks', 'priority', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // 6. Staff Attendance Logs (GPS Location Logging)
+    match /attendance_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && (isAdmin() || resource.data.staffUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.staffUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll(['staffUid', 'staffName', 'roleTitle', 'dateKey', 'monthKey', 'checkInTimeMs', 'checkInLat', 'checkInLng', 'checkInAddress', 'status', 'workSummary', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['staffUid', 'staffName', 'roleTitle', 'dateKey', 'monthKey', 'checkInTimeMs', 'checkOutTimeMs', 'checkInLat', 'checkInLng', 'checkInAddress', 'checkOutLat', 'checkOutLng', 'checkOutAddress', 'status', 'workSummary', 'adminRemarks', 'remarkCategory', 'remarkUpdatedByName', 'remarkUpdatedAtMs', 'hoursAdjustedByAdmin', 'hoursAdjustedNote', 'hoursAdjustedByName', 'hoursAdjustedAtMs', 'checkInTimeSource', 'checkOutTimeSource', 'createdAt', 'updatedAt']) &&
+                       isValidAttendanceLog(incoming()) && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          incoming().staffUid == request.auth.uid &&
+                          incoming().status == 'checked_in' &&
+                          (!('adminRemarks' in incoming()) || incoming().adminRemarks == '') &&
+                          (!('remarkCategory' in incoming()) || incoming().remarkCategory == '') &&
+                          (!('remarkUpdatedByName' in incoming()) || incoming().remarkUpdatedByName == '') &&
+                          (!('remarkUpdatedAtMs' in incoming()) || incoming().remarkUpdatedAtMs == 0) &&
+                          (!('hoursAdjustedByAdmin' in incoming()) || incoming().hoursAdjustedByAdmin == false) &&
+                          (!('hoursAdjustedNote' in incoming()) || incoming().hoursAdjustedNote == '') &&
+                          (!('hoursAdjustedByName' in incoming()) || incoming().hoursAdjustedByName == '') &&
+                          (!('hoursAdjustedAtMs' in incoming()) || incoming().hoursAdjustedAtMs == 0))
+                       );
+      allow update: if isSignedIn() && isValidId(logId) && isValidAttendanceLog(incoming()) &&
+                       incoming().staffUid == existing().staffUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          existing().staffUid == request.auth.uid &&
+                          existing().status == 'checked_in' &&
+                          incoming().status == 'checked_out' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['checkOutTimeMs', 'checkOutLat', 'checkOutLng', 'checkOutAddress', 'status', 'workSummary', 'checkOutTimeSource', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // 7. Debt Management Cases
+    match /debt_cases/{caseId} {
+      allow get: if isSignedIn() && isValidId(caseId) && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(caseId) &&
+                       incoming().keys().hasAll(['caseNumber', 'clientUid', 'clientName', 'debtorName', 'debtorPhone', 'debtorAddress', 'principalAmount', 'recoveredAmount', 'stage', 'dueDate', 'assignedStaffUid', 'assignedStaffName', 'lastFollowUpNote', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['caseNumber', 'clientUid', 'clientName', 'debtorName', 'debtorPhone', 'debtorAddress', 'principalAmount', 'recoveredAmount', 'stage', 'dueDate', 'assignedStaffUid', 'assignedStaffName', 'lastFollowUpNote', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidDebtCase(incoming()) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().createdByUid == request.auth.uid));
+      allow update: if isSignedIn() && isValidId(caseId) && isValidDebtCase(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          existing().stage != 'closed' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['recoveredAmount', 'stage', 'assignedStaffUid', 'assignedStaffName', 'lastFollowUpNote', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(caseId);
+    }
+
+    // 8. Operational Tasks & Calendar
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isSignedIn() &&
+                       isValidId(taskId) &&
+                       incoming().keys().hasAll(['title', 'description', 'category', 'priority', 'dueDate', 'dueTime', 'assignedStaffUid', 'assignedStaffName', 'createdByUid', 'relatedBookingId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'description', 'category', 'priority', 'dueDate', 'dueTime', 'assignedStaffUid', 'assignedStaffName', 'createdByUid', 'relatedBookingId', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidTask(incoming()) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().createdByUid == request.auth.uid && incoming().status != 'completed'));
+      allow update: if isSignedIn() && isValidId(taskId) && isValidTask(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'assignedStaffUid', 'assignedStaffName', 'description', 'dueDate', 'dueTime', 'updatedAt']) &&
+                          (incoming().status != 'completed' ||
+                           (existing().assignedStaffUid == request.auth.uid && incoming().assignedStaffUid == request.auth.uid)))
+                       );
+      allow delete: if isAdmin() && isValidId(taskId);
+    }
+
+    // 9. Billing & Invoices
+    match /invoices/{invoiceId} {
+      allow get: if isSignedIn() && isValidId(invoiceId) && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(invoiceId) &&
+                       incoming().keys().hasAll(['invoiceNumber', 'clientUid', 'clientName', 'clientEmail', 'clientGstin', 'companyGstin', 'serviceTitle', 'subtotal', 'gstRate', 'gstAmount', 'totalAmount', 'dueDate', 'status', 'paidAmount', 'paymentMethod', 'transactionRef', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['invoiceNumber', 'clientUid', 'clientName', 'clientEmail', 'clientGstin', 'companyGstin', 'serviceTitle', 'subtotal', 'gstRate', 'gstAmount', 'totalAmount', 'dueDate', 'status', 'paidAmount', 'paymentMethod', 'transactionRef', 'paidAtMs', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidInvoice(incoming()) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().createdByUid == request.auth.uid));
+      allow update: if isSignedIn() && isValidId(invoiceId) && isValidInvoice(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().clientUid == existing().clientUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          existing().status != 'paid' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'paymentMethod', 'transactionRef', 'paidAtMs', 'updatedAt'])) ||
+                         (existing().clientUid == request.auth.uid &&
+                          existing().status != 'paid' &&
+                          incoming().paidAmount >= existing().paidAmount &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'paymentMethod', 'transactionRef', 'paidAtMs', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(invoiceId);
+    }
+
+    // 10. Client Messages (Admin can edit, delete & restore; others create-only)
+    match /client_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['clientUid', 'clientName', 'senderUid', 'senderName', 'senderRole', 'subject', 'message', 'projectRef', 'createdAt']) &&
+                       incoming().keys().hasOnly(['clientUid', 'clientName', 'senderUid', 'senderName', 'senderRole', 'subject', 'message', 'projectRef', 'createdAt']) &&
+                       isValidClientMessage(incoming()) && (
+                         isAdmin() ||
+                         (incoming().senderUid == request.auth.uid &&
+                          (isApprovedStaff() || (incoming().clientUid == request.auth.uid && incoming().senderRole == 'client')))
+                       );
+      allow update: if isAdmin() && isValidId(messageId) && isValidClientMessage(incoming());
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // 11. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (isAdmin() || (resource.data.recipientUid == request.auth.uid && resource.data.type != 'attendance_alert'));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().isRead == false &&
+                       incoming().keys().hasAll(['recipientUid', 'title', 'body', 'type', 'isRead', 'relatedId', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['recipientUid', 'title', 'body', 'type', 'isRead', 'relatedId', 'createdByUid', 'createdAt']) &&
+                       isValidNotification(incoming()) && (
+                         (incoming().type == 'attendance_alert' &&
+                          (isAdmin() || isApprovedStaff()) &&
+                          ((isAdmin() && incoming().recipientUid == request.auth.uid) ||
+                           (exists(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)) &&
+                            get(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)).data.role == 'admin'))) ||
+                         (incoming().type != 'attendance_alert' && (
+                           isAdmin() ||
+                           isApprovedStaff() ||
+                           incoming().recipientUid == request.auth.uid ||
+                           (incoming().type == 'internal_message' &&
+                            exists(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)) &&
+                            get(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)).data.role == 'admin')
+                         ))
+                       );
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       resource.data.recipientUid == request.auth.uid &&
+                       incoming().recipientUid == existing().recipientUid &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+                       isAdmin() ||
+                       (resource.data.recipientUid == request.auth.uid && resource.data.isRead == true)
+                     );
+    }
+
+    // 12. Client Feedback & Satisfaction Metrics (Admin can edit, delete & restore)
+    match /client_feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.clientUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(feedbackId) &&
+                       incoming().keys().hasAll(['clientUid', 'clientName', 'serviceTitle', 'department', 'rating', 'comment', 'createdAt']) &&
+                       incoming().keys().hasOnly(['clientUid', 'clientName', 'serviceTitle', 'department', 'rating', 'comment', 'createdAt']) &&
+                       isValidClientFeedback(incoming()) &&
+                       (isAdmin() || incoming().clientUid == request.auth.uid);
+      allow update: if isAdmin() && isValidId(feedbackId) && isValidClientFeedback(incoming());
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    // 13. Managed Client Directory (Admin CRUD, Approved Staff read)
+    match /clients/{clientId} {
+      allow get: if isSignedIn() && isValidId(clientId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isAdmin() &&
+                       isValidId(clientId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['clientName', 'contactPerson', 'email', 'phone', 'gstin', 'address', 'serviceScope', 'status', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['clientName', 'contactPerson', 'email', 'phone', 'gstin', 'address', 'serviceScope', 'status', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidClientProfile(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(clientId) &&
+                       isValidClientProfile(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(clientId);
+    }
+
+    // 14. Departments (Admin CRUD, Signed-in read)
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(deptId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['name', 'code', 'headName', 'description', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'code', 'headName', 'description', 'isActive', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidDepartment(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(deptId) &&
+                       isValidDepartment(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(deptId);
+    }
+
+    // 15. Internal Work Contacts (Admin/Staff see all; Guest User Portal sees Admin + own card only)
+    match /work_contacts/{contactUid} {
+      allow get: if isSignedIn() && isValidId(contactUid) && (isAdmin() || isApprovedStaff() || contactUid == request.auth.uid || resource.data.role == 'admin');
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff() || resource.data.role == 'admin' || resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(contactUid) &&
+                       isValidWorkContact(incoming()) &&
+                       incoming().keys().hasAll(['uid', 'displayName', 'email', 'phone', 'role', 'roleTitle', 'department', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'role', 'roleTitle', 'department', 'updatedAt']) && (
+                         isAdmin() ||
+                         (contactUid == request.auth.uid && incoming().uid == request.auth.uid && (
+                           (isApprovedStaff() && incoming().role == 'staff') ||
+                           incoming().role == 'client'
+                         ))
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(contactUid) &&
+                       isValidWorkContact(incoming()) &&
+                       incoming().uid == existing().uid && (
+                         isAdmin() ||
+                         (contactUid == request.auth.uid && (
+                           (isApprovedStaff() && incoming().role == 'staff') ||
+                           incoming().role == 'client'
+                         ))
+                       );
+      allow delete: if isAdmin() && isValidId(contactUid);
+    }
+
+    // 16. Internal Messages & Call Logs (Staff/Admin 1-to-1; Guest User Portal -> Admin only)
+    match /internal_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (isAdmin() || request.auth.uid in resource.data.participantUids);
+      allow list: if isSignedIn() && (isAdmin() || request.auth.uid in resource.data.participantUids);
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().keys().hasAll(['conversationId', 'participantUids', 'senderUid', 'senderName', 'senderRole', 'recipientUid', 'recipientName', 'recipientRole', 'body', 'messageType', 'isRead', 'createdAt']) &&
+                       incoming().keys().hasOnly(['conversationId', 'participantUids', 'senderUid', 'senderName', 'senderRole', 'recipientUid', 'recipientName', 'recipientRole', 'body', 'messageType', 'isRead', 'createdAt']) &&
+                       isValidInternalMessage(incoming()) && (
+                         isAdmin() ||
+                         (incoming().senderUid == request.auth.uid &&
+                          request.auth.uid in incoming().participantUids &&
+                          incoming().recipientUid in incoming().participantUids &&
+                          incoming().isRead == false && (
+                            isApprovedStaff() ||
+                            (incoming().senderRole == 'client' &&
+                             incoming().recipientRole == 'admin' &&
+                             (!exists(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)) ||
+                              get(/databases/$(database)/documents/work_contacts/$(incoming().recipientUid)).data.role == 'admin'))
+                          ))
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       isValidInternalMessage(incoming()) && (
+                         isAdmin() ||
+                         (existing().recipientUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
+                       );
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // 17. Recycle Bin / Data Recovery (Admin Restore Only, 60-Day Maximum Retention; Approved Staff may archive deleted stock_items for Admin recovery)
+    match /recycle_bin/{binId} {
+      allow get: if isAdmin() && isValidId(binId);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(binId) &&
+                       incoming().deletedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['entityType', 'originalCollection', 'originalDocId', 'displayTitle', 'displaySubtitle', 'payloadJson', 'deletedByUid', 'deletedByEmail', 'deletedAtMs', 'expiresAtMs', 'createdAt']) &&
+                       incoming().keys().hasOnly(['entityType', 'originalCollection', 'originalDocId', 'displayTitle', 'displaySubtitle', 'payloadJson', 'deletedByUid', 'deletedByEmail', 'deletedAtMs', 'expiresAtMs', 'createdAt']) &&
+                       isValidRecycleBinItem(incoming()) && (
+                         isAdmin() ||
+                         (isApprovedStaff() &&
+                          incoming().entityType == 'stock_item' &&
+                          incoming().originalCollection == 'stock_items' &&
+                          exists(/databases/$(database)/documents/stock_items/$(incoming().originalDocId)))
+                       );
+      allow update: if isAdmin() && isValidId(binId) && isValidRecycleBinItem(incoming());
+      allow delete: if isAdmin() && isValidId(binId);
+    }
+
+    // 18. Company Profile & SBI Bank Details (Signed-in Read, Admin-Only Edit/Delete)
+    match /company_profile/{profileId} {
+      allow get: if isSignedIn() && isValidId(profileId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(profileId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['companyName', 'tagline', 'registeredOffice', 'gstin', 'mobile', 'email', 'bankName', 'accountNumber', 'ifscCode', 'accountHolderName', 'upiId', 'paymentModesNote', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['companyName', 'tagline', 'registeredOffice', 'gstin', 'mobile', 'email', 'bankName', 'accountNumber', 'ifscCode', 'accountHolderName', 'upiId', 'paymentModesNote', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidCompanyProfile(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(profileId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidCompanyProfile(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(profileId);
+    }
+
+    // 19. App Release Updates & New Feature Bulletin (Signed-in Read, Admin-Only Publish/Edit/Delete)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().publishedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['latestVersionCode', 'latestVersionName', 'featureTitle', 'releaseNotes', 'updateUrl', 'isMandatory', 'publishedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['latestVersionCode', 'latestVersionName', 'featureTitle', 'releaseNotes', 'updateUrl', 'appShareUrl', 'isMandatory', 'publishedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAppReleaseConfig(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().publishedByUid == request.auth.uid &&
+                       isValidAppReleaseConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // 20. Work & Task Follow-Up Directory (Admin & Approved Staff Read/Write, Admin-Only Delete)
+    match /task_follow_ups/{followUpId} {
+      allow get: if isSignedIn() && isValidId(followUpId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isSignedIn() &&
+                       isValidId(followUpId) &&
+                       incoming().keys().hasAll(['taskId', 'taskTitle', 'followUpDate', 'nextFollowUpDate', 'status', 'remarks', 'staffUid', 'staffName', 'contactPhone', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['taskId', 'taskTitle', 'followUpDate', 'nextFollowUpDate', 'status', 'remarks', 'staffUid', 'staffName', 'contactPhone', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidTaskFollowUp(incoming()) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().createdByUid == request.auth.uid));
+      allow update: if isSignedIn() &&
+                       isValidId(followUpId) &&
+                       isValidTaskFollowUp(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (isApprovedStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['followUpDate', 'nextFollowUpDate', 'status', 'remarks', 'staffUid', 'staffName', 'contactPhone', 'updatedAt']))
+                       );
+      allow delete: if isAdmin() && isValidId(followUpId);
+    }
+
+    // 21. Official Letters, Notices & Quotations (Admin Only)
+    match /official_documents/{docId} {
+      allow get: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(docId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['docNumber', 'docType', 'recipientName', 'recipientEmail', 'recipientPhone', 'recipientAddress', 'subject', 'bodyContent', 'amountInr', 'includeBankDetails', 'includeSeal', 'referenceImageMode', 'issueDate', 'validUntil', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['docNumber', 'docType', 'recipientName', 'recipientEmail', 'recipientPhone', 'recipientAddress', 'subject', 'bodyContent', 'amountInr', 'includeBankDetails', 'includeSeal', 'referenceImageMode', 'stampSizePercent', 'issueDate', 'validUntil', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidOfficialDocument(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(docId) &&
+                       isValidOfficialDocument(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // 22. Expenditure Book (Individual Per-Owner Access: Staff manage/edit/delete own; Admin manage/edit/delete/restore Admin entries)
+    match /expenditures/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) &&
+                   (isAdmin() || isApprovedStaff()) &&
+                   resource.data.createdByUid == request.auth.uid;
+      allow list: if isSignedIn() &&
+                    (isAdmin() || isApprovedStaff()) &&
+                    resource.data.createdByUid == request.auth.uid;
+      allow create: if isSignedIn() &&
+                       isValidId(expenseId) &&
+                       (isAdmin() || isApprovedStaff()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['purpose', 'category', 'expenseDate', 'monthKey', 'amountInr', 'paymentMode', 'notes', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['expenseHead', 'purpose', 'category', 'expenseDate', 'monthKey', 'amountInr', 'paymentMode', 'notes', 'createdByUid', 'createdByRole', 'createdByName', 'createdAt', 'updatedAt']) &&
+                       isValidExpenditure(incoming()) && (
+                         (isAdmin() && (!('createdByRole' in incoming()) || incoming().createdByRole in ['admin', 'staff'])) ||
+                         (isApprovedStaff() && (!('createdByRole' in incoming()) || incoming().createdByRole == 'staff'))
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(expenseId) &&
+                       (isAdmin() || isApprovedStaff()) &&
+                       existing().createdByUid == request.auth.uid &&
+                       isValidExpenditure(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (!('createdByRole' in existing()) || incoming().createdByRole == existing().createdByRole);
+      allow delete: if isSignedIn() &&
+                       isValidId(expenseId) &&
+                       (isAdmin() || isApprovedStaff()) &&
+                       existing().createdByUid == request.auth.uid;
+    }
+
+    // 23. Guest & Client Service Suggestions for Catalogue
+    match /service_suggestions/{suggestionId} {
+      allow get: if isSignedIn() && isValidId(suggestionId) && (isAdmin() || resource.data.requesterUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.requesterUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(suggestionId) &&
+                       incoming().keys().hasAll(['requesterUid', 'requesterName', 'requesterEmail', 'requesterPhone', 'requesterRole', 'suggestedTitle', 'category', 'description', 'expectedBudgetInr', 'preferredUnit', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['requesterUid', 'requesterName', 'requesterEmail', 'requesterPhone', 'requesterRole', 'suggestedTitle', 'category', 'description', 'expectedBudgetInr', 'preferredUnit', 'status', 'adminNotes', 'createdAt', 'updatedAt']) &&
+                       isValidServiceSuggestion(incoming()) && (
+                         isAdmin() ||
+                         (incoming().requesterUid == request.auth.uid &&
+                          incoming().status == 'pending' &&
+                          incoming().adminNotes == '')
+                       );
+      allow update: if isAdmin() &&
+                       isValidId(suggestionId) &&
+                       isValidServiceSuggestion(incoming()) &&
+                       incoming().requesterUid == existing().requesterUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(suggestionId);
+    }
+
+    // 24. Admin Broadcast Notifications (Staff / Client / Guest / All Three)
+    match /broadcast_notifications/{broadcastId} {
+      allow get: if isSignedIn() && isValidId(broadcastId);
+      allow list: if isSignedIn();
+      allow create: if isAdmin() &&
+                       isValidId(broadcastId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['title', 'body', 'targetAudience', 'createdByUid', 'createdByName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['title', 'body', 'targetAudience', 'createdByUid', 'createdByName', 'createdAt']) &&
+                       isValidBroadcastNotification(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(broadcastId) &&
+                       isValidBroadcastNotification(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(broadcastId);
+    }
+
+    // 25. Per-User Broadcast Read & Remove-After-Read Receipts (Owner-only)
+    match /users/{userId}/broadcast_receipts/{broadcastId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(broadcastId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(broadcastId) &&
+                       incoming().keys().hasAll(['isRead', 'isRemoved', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['isRead', 'isRemoved', 'updatedAt']) &&
+                       isValidBroadcastReceipt(incoming());
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(broadcastId) &&
+                       incoming().keys().hasAll(['isRead', 'isRemoved', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['isRead', 'isRemoved', 'updatedAt']) &&
+                       (!incoming().isRemoved || existing().isRead == true) &&
+                       isValidBroadcastReceipt(incoming());
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(broadcastId);
+    }
+
+    // 26. Admin-Only Calendar Notebook (Meeting & Daily Notes; Zero Access for Staff / Guest)
+    match /admin_calendar_notes/{noteId} {
+      allow get: if isAdmin() && isValidId(noteId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(noteId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['dateKey', 'noteType', 'title', 'content', 'meetingTime', 'participants', 'location', 'priority', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['dateKey', 'noteType', 'title', 'content', 'meetingTime', 'participants', 'location', 'priority', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidAdminCalendarNote(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(noteId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidAdminCalendarNote(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(noteId);
+    }
+
+    // 27. Staff Statutory IDs (UAN, IP), Salary Structure & Deductions (Particular Staff Read-Only, Admin-Only Write)
+    match /staff_salaries/{salaryId} {
+      allow get: if isSignedIn() && isValidId(salaryId) && (isAdmin() || (isApprovedStaff() && resource.data.staffUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || (isApprovedStaff() && resource.data.staffUid == request.auth.uid));
+      allow create: if isAdmin() &&
+                       isValidId(salaryId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['staffUid', 'staffName', 'roleTitle', 'department', 'uanNumber', 'ipNumber', 'basicSalary', 'allowanceAmount', 'monthlySalary', 'epfPercent', 'esiPercent', 'pTaxAmount', 'otherDeduction', 'otherDeductionNote', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['staffUid', 'staffName', 'roleTitle', 'department', 'uanNumber', 'ipNumber', 'basicSalary', 'allowanceAmount', 'monthlySalary', 'epfPercent', 'esiPercent', 'pTaxAmount', 'otherDeduction', 'otherDeductionNote', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStaffSalaryProfile(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(salaryId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidStaffSalaryProfile(incoming()) &&
+                       incoming().staffUid == existing().staffUid &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(salaryId);
+    }
+
+    // 28. Paid Holidays (Sundays & Admin-Marked National Holidays: Admin & Approved Staff Read-Only, Admin-Only Manage/Edit/Delete/Restore)
+    match /paid_holidays/{holidayId} {
+      allow get: if isSignedIn() && isValidId(holidayId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isAdmin() &&
+                       isValidId(holidayId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['dateKey', 'monthKey', 'title', 'holidayType', 'paidHours', 'notes', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['dateKey', 'monthKey', 'title', 'holidayType', 'paidHours', 'notes', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidPaidHoliday(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(holidayId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidPaidHoliday(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(holidayId);
+    }
+
+    // 29. Stock & Inventory Register (Staff Edit/Manage/Delete/Use & Admin Edit/Manage/Delete/Restore)
+    match /stock_items/{stockId} {
+      allow get: if isSignedIn() && isValidId(stockId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isSignedIn() &&
+                       isValidId(stockId) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().createdByUid == request.auth.uid)) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['dateKey', 'monthKey', 'itemName', 'quantity', 'initialQuantity', 'usedQuantity', 'price', 'remarks', 'assignedStaffUid', 'assignedStaffName', 'lastUsedByUid', 'lastUsedByName', 'lastUsedAtMs', 'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['dateKey', 'monthKey', 'itemName', 'quantity', 'initialQuantity', 'usedQuantity', 'price', 'remarks', 'assignedStaffUid', 'assignedStaffName', 'lastUsedByUid', 'lastUsedByName', 'lastUsedAtMs', 'createdByUid', 'createdByName', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStockItem(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(stockId) &&
+                       (isAdmin() || isApprovedStaff()) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidStockItem(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         !(incoming().diff(existing()).affectedKeys().hasAny(['usedQuantity', 'lastUsedByUid', 'lastUsedByName', 'lastUsedAtMs'])) ||
+                         (incoming().usedQuantity >= existing().usedQuantity &&
+                          (existing().assignedStaffUid == '' || existing().assignedStaffUid == request.auth.uid))
+                       );
+      allow delete: if isSignedIn() && isValidId(stockId) && (isAdmin() || isApprovedStaff());
+    }
+
+    // 30. Stock Item Usage Logs (Atomic Audit Trail when Assigned Staff / Admin Uses Stock)
+    match /stock_usages/{usageId} {
+      allow get: if isSignedIn() && isValidId(usageId) && (isAdmin() || isApprovedStaff());
+      allow list: if isSignedIn() && (isAdmin() || isApprovedStaff());
+      allow create: if isSignedIn() &&
+                       isValidId(usageId) &&
+                       (isAdmin() || (isApprovedStaff() && incoming().usedByUid == request.auth.uid)) &&
+                       incoming().keys().hasAll(['stockItemId', 'itemName', 'dateKey', 'monthKey', 'usedQuantity', 'remainingAfter', 'unitPrice', 'totalValue', 'taskId', 'taskTitle', 'remarks', 'usedByUid', 'usedByName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['stockItemId', 'itemName', 'dateKey', 'monthKey', 'usedQuantity', 'remainingAfter', 'unitPrice', 'totalValue', 'taskId', 'taskTitle', 'remarks', 'usedByUid', 'usedByName', 'createdAt']) &&
+                       isValidStockUsage(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(usageId) &&
+                       isValidStockUsage(incoming()) &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(usageId);
+    }
+
+    // 31. Admin-Only Contract Track Registry (Zero Access for Staff / Client / Guest; Edit, Manage, Delete & Recycle Bin Restore by Admin Only)
+    match /contracts/{contractId} {
+      allow get: if isAdmin() && isValidId(contractId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(contractId) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       incoming().keys().hasAll(['contractNumber', 'title', 'serviceScope', 'description', 'status', 'linkedClientUid', 'buyerName', 'buyerContactPerson', 'buyerPhone', 'buyerEmail', 'buyerGstin', 'buyerAddress', 'startDate', 'endDate', 'reminderDaysBefore', 'reminderEnabled', 'lastReminderSentDateKey', 'contractValueInr', 'billingCycle', 'securityDepositInr', 'billingNotes', 'linkedInvoiceIds', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['contractNumber', 'title', 'serviceScope', 'description', 'status', 'linkedClientUid', 'buyerName', 'buyerContactPerson', 'buyerPhone', 'buyerEmail', 'buyerGstin', 'buyerAddress', 'startDate', 'endDate', 'reminderDaysBefore', 'reminderEnabled', 'lastReminderSentDateKey', 'contractValueInr', 'billingCycle', 'securityDepositInr', 'billingNotes', 'linkedInvoiceIds', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidContract(incoming());
+      allow update: if isAdmin() &&
+                       isValidId(contractId) &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       isValidContract(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(contractId);
+    }
+  }
+}

@@ -1,0 +1,803 @@
+{
+  "entities": {
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Debt or facility management service in the Super Service catalog.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["debt_management", "facility_management"] },
+        "subCategoryId": { "type": "string" },
+        "subCategoryName": { "type": "string" },
+        "description": { "type": "string" },
+        "estimatedDuration": { "type": "string" },
+        "priceInr": { "type": "number" },
+        "pricingUnit": { "type": "string" },
+        "isAvailable": { "type": "boolean" },
+        "availableSlots": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "description", "estimatedDuration", "priceInr", "pricingUnit", "isAvailable", "availableSlots", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ServiceSubCategory": {
+      "title": "ServiceSubCategory",
+      "description": "Sub-catalogue / sub-category under a parent Service Catalogue category managed exclusively by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "parentCategory": { "type": "string", "enum": ["debt_management", "facility_management"] },
+        "description": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "displayOrder": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "parentCategory", "description", "isActive", "displayOrder", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Staff profile, organizational role, approval status, and permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "department": { "type": "string", "enum": ["Debt Management", "Facility Management", "Operations & Billing"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "suspended"] },
+        "permissions": { "type": "array" },
+        "approvedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "phone", "roleTitle", "department", "status", "permissions", "createdAt", "updatedAt"]
+    },
+    "AdminMfaConfig": {
+      "title": "AdminMfaConfig",
+      "description": "Multi-factor authentication credentials for the Super Service admin.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "totpSecretBase32": { "type": "string" },
+        "pinHashSha256": { "type": "string" },
+        "biometricEnabled": { "type": "boolean" },
+        "mfaEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "totpSecretBase32", "pinHashSha256", "biometricEnabled", "mfaEnabled", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Client service booking with scheduled date, slot, and assignment.",
+      "type": "object",
+      "properties": {
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientEmail": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["debt_management", "facility_management"] },
+        "scheduledDate": { "type": "string" },
+        "scheduledSlot": { "type": "string" },
+        "address": { "type": "string" },
+        "notes": { "type": "string" },
+        "estimatedAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "in_progress", "completed", "cancelled"] },
+        "assignedStaffUid": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientUid", "clientName", "clientEmail", "clientPhone", "serviceId", "serviceTitle", "category", "scheduledDate", "scheduledSlot", "address", "notes", "estimatedAmount", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Guest or client service request reflected in admin and staff portals.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterPhone": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "requesterRole": { "type": "string", "enum": ["guest", "client"] },
+        "requestType": { "type": "string", "enum": ["debt_recovery", "facility_maintenance", "emergency_repair", "consultation"] },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "location": { "type": "string" },
+        "priority": { "type": "string", "enum": ["normal", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["new", "acknowledged", "assigned", "resolved"] },
+        "assignedStaffUid": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "staffRemarks": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "requesterPhone", "requesterEmail", "requesterRole", "requestType", "subject", "description", "location", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "AttendanceLog": {
+      "title": "AttendanceLog",
+      "description": "Field staff attendance record with GPS check-in and check-out coordinates.",
+      "type": "object",
+      "properties": {
+        "staffUid": { "type": "string" },
+        "staffName": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "checkInTimeMs": { "type": "integer" },
+        "checkOutTimeMs": { "type": "integer" },
+        "checkInLat": { "type": "number" },
+        "checkInLng": { "type": "number" },
+        "checkInAddress": { "type": "string" },
+        "checkOutLat": { "type": "number" },
+        "checkOutLng": { "type": "number" },
+        "checkOutAddress": { "type": "string" },
+        "status": { "type": "string", "enum": ["checked_in", "checked_out"] },
+        "workSummary": { "type": "string" },
+        "adminRemarks": { "type": "string" },
+        "remarkCategory": { "type": "string", "enum": ["", "false_attendance", "location_mismatch", "late_entry", "general_note"] },
+        "remarkUpdatedByName": { "type": "string" },
+        "remarkUpdatedAtMs": { "type": "integer" },
+        "hoursAdjustedByAdmin": { "type": "boolean" },
+        "hoursAdjustedNote": { "type": "string" },
+        "hoursAdjustedByName": { "type": "string" },
+        "hoursAdjustedAtMs": { "type": "integer" },
+        "checkInTimeSource": { "type": "string", "enum": ["", "internet_verified", "admin_adjusted"] },
+        "checkOutTimeSource": { "type": "string", "enum": ["", "internet_verified", "admin_adjusted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUid", "staffName", "roleTitle", "dateKey", "monthKey", "checkInTimeMs", "checkInLat", "checkInLng", "checkInAddress", "status", "workSummary", "createdAt", "updatedAt"]
+    },
+    "DebtCase": {
+      "title": "DebtCase",
+      "description": "Debt recovery case tracked across collection stages.",
+      "type": "object",
+      "properties": {
+        "caseNumber": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "debtorName": { "type": "string" },
+        "debtorPhone": { "type": "string" },
+        "debtorAddress": { "type": "string" },
+        "principalAmount": { "type": "number" },
+        "recoveredAmount": { "type": "number" },
+        "stage": { "type": "string", "enum": ["assigned", "field_visit", "negotiation", "legal_notice", "settled", "closed"] },
+        "dueDate": { "type": "string" },
+        "assignedStaffUid": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "lastFollowUpNote": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseNumber", "clientUid", "clientName", "debtorName", "debtorPhone", "debtorAddress", "principalAmount", "recoveredAmount", "stage", "dueDate", "assignedStaffUid", "assignedStaffName", "lastFollowUpNote", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OperationalTask": {
+      "title": "OperationalTask",
+      "description": "Scheduled operational task for the task manager and calendar.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["debt_recovery", "facility", "billing", "admin"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "dueDate": { "type": "string" },
+        "dueTime": { "type": "string" },
+        "assignedStaffUid": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "relatedBookingId": { "type": "string" },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "priority", "dueDate", "dueTime", "assignedStaffUid", "assignedStaffName", "createdByUid", "relatedBookingId", "status", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "GST-compliant invoice and payment record.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string" },
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientEmail": { "type": "string" },
+        "clientGstin": { "type": "string" },
+        "companyGstin": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "subtotal": { "type": "number" },
+        "gstRate": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "dueDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["unpaid", "partial", "paid", "overdue"] },
+        "paidAmount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "transactionRef": { "type": "string" },
+        "paidAtMs": { "type": "integer" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["invoiceNumber", "clientUid", "clientName", "clientEmail", "clientGstin", "companyGstin", "serviceTitle", "subtotal", "gstRate", "gstAmount", "totalAmount", "dueDate", "status", "paidAmount", "paymentMethod", "transactionRef", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ClientMessage": {
+      "title": "ClientMessage",
+      "description": "Secure communication message between clients and Super Service staff/admin.",
+      "type": "object",
+      "properties": {
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["client", "staff", "admin"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "projectRef": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientUid", "clientName", "senderUid", "senderName", "senderRole", "subject", "message", "projectRef", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time notification alert for clients and staff.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "type": { "type": "string", "enum": ["booking_update", "invoice", "message", "request_update", "debt_update", "staff_approval", "task_alert", "internal_message", "attendance_alert", "broadcast", "catalog_suggestion", "contract_expiry"] },
+        "isRead": { "type": "boolean" },
+        "relatedId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "body", "type", "isRead", "relatedId", "createdByUid", "createdAt"]
+    },
+    "ClientFeedback": {
+      "title": "ClientFeedback",
+      "description": "Client satisfaction rating and review for analytics.",
+      "type": "object",
+      "properties": {
+        "clientUid": { "type": "string" },
+        "clientName": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "department": { "type": "string" },
+        "rating": { "type": "integer" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientUid", "clientName", "serviceTitle", "department", "rating", "comment", "createdAt"]
+    },
+    "ClientProfile": {
+      "title": "ClientProfile",
+      "description": "Managed client directory profile created and maintained by Admin.",
+      "type": "object",
+      "properties": {
+        "clientName": { "type": "string" },
+        "contactPerson": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "gstin": { "type": "string" },
+        "address": { "type": "string" },
+        "serviceScope": { "type": "string", "enum": ["debt_management", "facility_management", "both"] },
+        "status": { "type": "string", "enum": ["active", "onboarding", "inactive"] },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientName", "contactPerson", "email", "phone", "gstin", "address", "serviceScope", "status", "notes", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Organizational department created and edited by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "headName": { "type": "string" },
+        "description": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "code", "headName", "description", "isActive", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "WorkContact": {
+      "title": "WorkContact",
+      "description": "Internal contact card enabling direct call and messaging between Admin, Staff, and Clients.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "staff", "client"] },
+        "roleTitle": { "type": "string" },
+        "department": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "phone", "role", "roleTitle", "department", "updatedAt"]
+    },
+    "InternalMessage": {
+      "title": "InternalMessage",
+      "description": "Internal direct message or call log between Staff, Admin, and Clients.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string" },
+        "participantUids": { "type": "array" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["admin", "staff", "client"] },
+        "recipientUid": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "recipientRole": { "type": "string", "enum": ["admin", "staff", "client"] },
+        "body": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["text", "call_log"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "participantUids", "senderUid", "senderName", "senderRole", "recipientUid", "recipientName", "recipientRole", "body", "messageType", "isRead", "createdAt"]
+    },
+    "RecycleBinItem": {
+      "title": "RecycleBinItem",
+      "description": "Soft-deleted record held by Admin for 60-day recovery before automatic deletion.",
+      "type": "object",
+      "properties": {
+        "entityType": { "type": "string" },
+        "originalCollection": { "type": "string" },
+        "originalDocId": { "type": "string" },
+        "displayTitle": { "type": "string" },
+        "displaySubtitle": { "type": "string" },
+        "payloadJson": { "type": "string" },
+        "deletedByUid": { "type": "string" },
+        "deletedByEmail": { "type": "string" },
+        "deletedAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entityType", "originalCollection", "originalDocId", "displayTitle", "displaySubtitle", "payloadJson", "deletedByUid", "deletedByEmail", "deletedAtMs", "expiresAtMs", "createdAt"]
+    },
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Company profile and SBI bank/NEFT/QR payment details managed by Admin only.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string" },
+        "tagline": { "type": "string" },
+        "registeredOffice": { "type": "string" },
+        "gstin": { "type": "string" },
+        "mobile": { "type": "string" },
+        "email": { "type": "string" },
+        "bankName": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "ifscCode": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "upiId": { "type": "string" },
+        "paymentModesNote": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "tagline", "registeredOffice", "gstin", "mobile", "email", "bankName", "accountNumber", "ifscCode", "accountHolderName", "upiId", "paymentModesNote", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Application update and new feature release bulletin managed by Admin.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer" },
+        "latestVersionName": { "type": "string" },
+        "featureTitle": { "type": "string" },
+        "releaseNotes": { "type": "string" },
+        "updateUrl": { "type": "string" },
+        "appShareUrl": { "type": "string" },
+        "isMandatory": { "type": "boolean" },
+        "publishedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "featureTitle", "releaseNotes", "updateUrl", "isMandatory", "publishedByUid", "createdAt", "updatedAt"]
+    },
+    "TaskFollowUp": {
+      "title": "TaskFollowUp",
+      "description": "Work and task follow-up directory entry linked to an operational task.",
+      "type": "object",
+      "properties": {
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "followUpDate": { "type": "string" },
+        "nextFollowUpDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "escalated", "closed"] },
+        "remarks": { "type": "string" },
+        "staffUid": { "type": "string" },
+        "staffName": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taskId", "taskTitle", "followUpDate", "nextFollowUpDate", "status", "remarks", "staffUid", "staffName", "contactPhone", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "OfficialDocument": {
+      "title": "OfficialDocument",
+      "description": "Admin-generated Letter, Notice, or Quotation with Company Seal and selectable Reference Images.",
+      "type": "object",
+      "properties": {
+        "docNumber": { "type": "string" },
+        "docType": { "type": "string", "enum": ["letter", "notice", "quotation"] },
+        "recipientName": { "type": "string" },
+        "recipientEmail": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "recipientAddress": { "type": "string" },
+        "subject": { "type": "string" },
+        "bodyContent": { "type": "string" },
+        "amountInr": { "type": "number" },
+        "includeBankDetails": { "type": "boolean" },
+        "includeSeal": { "type": "boolean" },
+        "referenceImageMode": { "type": "string", "enum": ["one", "two", "both", "none"] },
+        "stampSizePercent": { "type": "integer" },
+        "issueDate": { "type": "string" },
+        "validUntil": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docNumber", "docType", "recipientName", "recipientEmail", "recipientPhone", "recipientAddress", "subject", "bodyContent", "amountInr", "includeBankDetails", "includeSeal", "referenceImageMode", "issueDate", "validUntil", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ExpenditureEntry": {
+      "title": "ExpenditureEntry",
+      "description": "Individual daily expense record accessible separately by Staff (own manage/edit/delete) and Admin (own manage/edit/delete/restore).",
+      "type": "object",
+      "properties": {
+        "expenseHead": { "type": "string" },
+        "purpose": { "type": "string" },
+        "category": { "type": "string" },
+        "expenseDate": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "amountInr": { "type": "number" },
+        "paymentMode": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByRole": { "type": "string", "enum": ["admin", "staff"] },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["purpose", "category", "expenseDate", "monthKey", "amountInr", "paymentMode", "notes", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ServiceSuggestion": {
+      "title": "ServiceSuggestion",
+      "description": "Guest or client suggestion for a new service to add to the Super Service catalog.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterEmail": { "type": "string" },
+        "requesterPhone": { "type": "string" },
+        "requesterRole": { "type": "string", "enum": ["guest", "client"] },
+        "suggestedTitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["debt_management", "facility_management"] },
+        "description": { "type": "string" },
+        "expectedBudgetInr": { "type": "number" },
+        "preferredUnit": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "declined"] },
+        "adminNotes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requesterUid", "requesterName", "requesterEmail", "requesterPhone", "requesterRole", "suggestedTitle", "category", "description", "expectedBudgetInr", "preferredUnit", "status", "adminNotes", "createdAt", "updatedAt"]
+    },
+    "BroadcastNotification": {
+      "title": "BroadcastNotification",
+      "description": "Admin-created broadcast alert targeting Staff, Client, Guest, or All Three.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "targetAudience": { "type": "string", "enum": ["staff", "client", "guest", "all"] },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "targetAudience", "createdByUid", "createdByName", "createdAt"]
+    },
+    "BroadcastReceipt": {
+      "title": "BroadcastReceipt",
+      "description": "Per-user read and remove-after-read state for broadcast notifications.",
+      "type": "object",
+      "properties": {
+        "isRead": { "type": "boolean" },
+        "isRemoved": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isRead", "isRemoved", "updatedAt"]
+    },
+    "AdminCalendarNote": {
+      "title": "AdminCalendarNote",
+      "description": "Admin-only calendar-based notebook for meeting and daily operational notes (add, edit, delete, restore).",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "noteType": { "type": "string", "enum": ["meeting", "daily_note"] },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "meetingTime": { "type": "string" },
+        "participants": { "type": "string" },
+        "location": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "noteType", "title", "content", "meetingTime", "participants", "location", "priority", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StaffSalaryProfile": {
+      "title": "StaffSalaryProfile",
+      "description": "Staff statutory IDs (UAN No., IP No.), salary structure (basic, allowance, monthly salary), and deductions (EPF, ESI, P-Tax, other). Viewable only by that particular staff member and managed exclusively by Admin.",
+      "type": "object",
+      "properties": {
+        "staffUid": { "type": "string" },
+        "staffName": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "department": { "type": "string" },
+        "uanNumber": { "type": "string" },
+        "ipNumber": { "type": "string" },
+        "basicSalary": { "type": "number" },
+        "allowanceAmount": { "type": "number" },
+        "monthlySalary": { "type": "number" },
+        "epfPercent": { "type": "number" },
+        "esiPercent": { "type": "number" },
+        "pTaxAmount": { "type": "number" },
+        "otherDeduction": { "type": "number" },
+        "otherDeductionNote": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffUid", "staffName", "roleTitle", "department", "uanNumber", "ipNumber", "basicSalary", "allowanceAmount", "monthlySalary", "epfPercent", "esiPercent", "pTaxAmount", "otherDeduction", "otherDeductionNote", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "PaidHoliday": {
+      "title": "PaidHoliday",
+      "description": "Admin-marked national/public paid holidays and Sunday weekly paid holiday overrides (1 working day / 8.5 hours = X in payroll).",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "title": { "type": "string" },
+        "holidayType": { "type": "string", "enum": ["sunday", "national_holiday", "company_holiday", "working_sunday"] },
+        "paidHours": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "monthKey", "title", "holidayType", "paidHours", "notes", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Stock and inventory register item with date, item name, quantity, price, remarks, optional assigned staff, and usage tracking.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "itemName": { "type": "string" },
+        "quantity": { "type": "number" },
+        "initialQuantity": { "type": "number" },
+        "usedQuantity": { "type": "number" },
+        "price": { "type": "number" },
+        "remarks": { "type": "string" },
+        "assignedStaffUid": { "type": "string" },
+        "assignedStaffName": { "type": "string" },
+        "lastUsedByUid": { "type": "string" },
+        "lastUsedByName": { "type": "string" },
+        "lastUsedAtMs": { "type": "number" },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dateKey", "monthKey", "itemName", "quantity", "initialQuantity", "usedQuantity", "price", "remarks", "assignedStaffUid", "assignedStaffName", "lastUsedByUid", "lastUsedByName", "lastUsedAtMs", "createdByUid", "createdByName", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "StockUsageLog": {
+      "title": "StockUsageLog",
+      "description": "Staff stock consumption log recording quantity deducted, remaining quantity after use, linked task, and remarks.",
+      "type": "object",
+      "properties": {
+        "stockItemId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "usedQuantity": { "type": "number" },
+        "remainingAfter": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "taskId": { "type": "string" },
+        "taskTitle": { "type": "string" },
+        "remarks": { "type": "string" },
+        "usedByUid": { "type": "string" },
+        "usedByName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stockItemId", "itemName", "dateKey", "monthKey", "usedQuantity", "remainingAfter", "unitPrice", "totalValue", "taskId", "taskTitle", "remarks", "usedByUid", "usedByName", "createdAt"]
+    },
+    "ContractRecord": {
+      "title": "ContractRecord",
+      "description": "Admin-only client contract tracking buyer details, contract period, 1-month expiry reminder, value, and live invoice/outstanding linkage.",
+      "type": "object",
+      "properties": {
+        "contractNumber": { "type": "string" },
+        "title": { "type": "string" },
+        "serviceScope": { "type": "string", "enum": ["debt_management", "facility_management", "both", "general"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "renewed", "expired", "terminated"] },
+        "linkedClientUid": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "buyerContactPerson": { "type": "string" },
+        "buyerPhone": { "type": "string" },
+        "buyerEmail": { "type": "string" },
+        "buyerGstin": { "type": "string" },
+        "buyerAddress": { "type": "string" },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "reminderDaysBefore": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "lastReminderSentDateKey": { "type": "string" },
+        "contractValueInr": { "type": "number" },
+        "billingCycle": { "type": "string", "enum": ["monthly", "quarterly", "annual", "milestone", "one_time"] },
+        "securityDepositInr": { "type": "number" },
+        "billingNotes": { "type": "string" },
+        "linkedInvoiceIds": { "type": "array" },
+        "createdByUid": { "type": "string" },
+        "updatedByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contractNumber", "title", "serviceScope", "description", "status", "linkedClientUid", "buyerName", "buyerContactPerson", "buyerPhone", "buyerEmail", "buyerGstin", "buyerAddress", "startDate", "endDate", "reminderDaysBefore", "reminderEnabled", "lastReminderSentDateKey", "contractValueInr", "billingCycle", "securityDepositInr", "billingNotes", "linkedInvoiceIds", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Debt and facility management service catalog."
+    },
+    "/service_subcategories/{subCategoryId}": {
+      "schema": { "$ref": "#/entities/ServiceSubCategory" },
+      "description": "Sub-catalogues under service categories created, edited, deleted, and restored by Admin only."
+    },
+    "/staff_members/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff directory, self-registration, and admin permissions."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientProfile" },
+      "description": "Client directory profiles managed by Admin."
+    },
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Departments configured and edited by Admin."
+    },
+    "/work_contacts/{contactUid}": {
+      "schema": { "$ref": "#/entities/WorkContact" },
+      "description": "Internal contact directory for Admin, Staff, and Clients."
+    },
+    "/internal_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/InternalMessage" },
+      "description": "Internal direct messages and call logs between Staff, Admin, and Clients."
+    },
+    "/recycle_bin/{binId}": {
+      "schema": { "$ref": "#/entities/RecycleBinItem" },
+      "description": "Admin data recovery bin holding deleted records for a maximum of 60 days."
+    },
+    "/admin_mfa/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMfaConfig" },
+      "description": "Multi-factor authentication configuration for admin."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Client service bookings with staff-managed availability."
+    },
+    "/service_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "Guest and client service requests."
+    },
+    "/attendance_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AttendanceLog" },
+      "description": "Staff GPS attendance check-in and check-out logs."
+    },
+    "/debt_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/DebtCase" },
+      "description": "Debt recovery cases and collection progress."
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/OperationalTask" },
+      "description": "Staff and admin task manager and calendar items."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Billing invoices and payment processing records."
+    },
+    "/client_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ClientMessage" },
+      "description": "Secure communication thread between clients and Super Service."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time notifications for clients and staff."
+    },
+    "/client_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/ClientFeedback" },
+      "description": "Client satisfaction ratings and comments."
+    },
+    "/company_profile/{profileId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Company profile and SBI bank/NEFT/QR details editable by Admin only."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppReleaseConfig" },
+      "description": "Application new feature release bulletin editable by Admin only."
+    },
+    "/task_follow_ups/{followUpId}": {
+      "schema": { "$ref": "#/entities/TaskFollowUp" },
+      "description": "Work and task follow-up directory entries."
+    },
+    "/official_documents/{docId}": {
+      "schema": { "$ref": "#/entities/OfficialDocument" },
+      "description": "Admin letters, notices, and quotations with company seal and reference images."
+    },
+    "/expenditures/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenditureEntry" },
+      "description": "Individual expenditure book entries isolated per creator (Staff manage/edit/delete own entries; Admin manage/edit/delete/restore Admin entries)."
+    },
+    "/service_suggestions/{suggestionId}": {
+      "schema": { "$ref": "#/entities/ServiceSuggestion" },
+      "description": "Guest and client new service suggestions for the catalog."
+    },
+    "/broadcast_notifications/{broadcastId}": {
+      "schema": { "$ref": "#/entities/BroadcastNotification" },
+      "description": "Admin broadcast notifications targeted to Staff, Client, Guest, or All Three."
+    },
+    "/users/{userId}/broadcast_receipts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/BroadcastReceipt" },
+      "description": "Per-user read and remove-after-read receipts for broadcast notifications."
+    },
+    "/admin_calendar_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/AdminCalendarNote" },
+      "description": "Admin-only calendar notebook for meeting notes and daily notes."
+    },
+    "/staff_salaries/{salaryId}": {
+      "schema": { "$ref": "#/entities/StaffSalaryProfile" },
+      "description": "Staff statutory IDs (UAN, IP), salary structure, and deduction profiles managed by Admin and readable only by the respective staff member."
+    },
+    "/paid_holidays/{holidayId}": {
+      "schema": { "$ref": "#/entities/PaidHoliday" },
+      "description": "Paid holidays (Sundays and Admin-marked National Holidays) counting as 1 working day / 8.5 hours for payroll calculation."
+    },
+    "/stock_items/{stockId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Stock and inventory register (staff edit/manage/delete & use items; admin edit/manage/delete/restore)."
+    },
+    "/stock_usages/{usageId}": {
+      "schema": { "$ref": "#/entities/StockUsageLog" },
+      "description": "Audit log of stock item deductions made by assigned staff or admin."
+    },
+    "/contracts/{contractId}": {
+      "schema": { "$ref": "#/entities/ContractRecord" },
+      "description": "Admin-only contract track registry with 1-month expiry alert and invoice/outstanding billing summary."
+    }
+  }
+}
